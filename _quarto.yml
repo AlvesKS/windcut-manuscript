@@ -1,0 +1,28 @@
+project:
+  type: default
+  output-dir: _manuscript
+  render:
+    - index.qmd
+  post-render:
+    - copy_figures.R
+
+execute:
+  freeze: false
+
+format:
+  html:
+    toc: true
+    css: styles.css
+    html-math-method: mathml
+    embed-resources: true
+    lightbox: false
+  docx: default
+  typst:
+    toc: true
+    papersize: a4
+    include-in-header:
+      - heading-styles.typ
+
+bibliography: references.bib
+csl: no-substitute-author-date.csl
+reference-section-title: References

@@ -1,0 +1,15 @@
+.quarto-float-caption,
+figcaption,
+caption {
+  text-align: left !important;
+}
+
+.quarto-figure-center > figure {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+h1,
+h2 {
+  font-weight: 700;
+}

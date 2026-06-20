@@ -1,0 +1,12 @@
+/.quarto/
+/_manuscript/
+/_lapreprint_preview/
+/_extensions/
+
+**/*.quarto_ipynb
+/analysis.html
+
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
