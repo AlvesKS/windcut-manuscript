@@ -4,6 +4,8 @@ This repository reproduces the wheat blast case study in *windcut: Engineering p
 
 ## Reproduce the analysis
 
+To read the notebook without running R, download [`analysis.html`](analysis.html) and open it in a browser.
+
 1. Install [R 4.6.0](https://cran.r-project.org/) and [Quarto](https://quarto.org/). Open R in the repository root.
 2. Restore the R dependencies and install the exact windcut build supplied here:
 
