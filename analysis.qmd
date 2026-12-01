@@ -12,8 +12,11 @@ author:
       - name: "Departamento de Fitopatologia, Universidade Federal de Viçosa, Viçosa, MG, Brazil"
 format:
   html:
+    theme: cosmo
+    css: analysis.css
     toc: true
     toc-depth: 2
+    toc-title: "On this page"
     code-fold: true
     code-summary: "Show R code"
     embed-resources: true
@@ -25,31 +28,29 @@ execute:
 
 # Start here {#start}
 
-This notebook reproduces the analyses for *windcut: Engineering predictors from environmental time series for inference and prediction in plant pathology*. It follows the two routes used in the wheat blast case study. The **window-pane** route starts with periods defined by the researcher. The **functional data analysis (FDA)** route uses differences between outbreak and nonoutbreak trajectories to locate candidate periods. Both routes summarise the weather within those periods to produce one predictor value per case and summary.
+This notebook shows how the wheat blast analyses turn daily weather measurements into predictors. In [window-pane analysis](#window-pane), the researcher specifies periods around wheat heading. In [functional data analysis (FDA)](#fda), differences between outbreak and nonoutbreak trajectories guide the choice of periods. In both cases, summarising the measurements within a period gives one predictor value per case.
 
-To check a result from the paper, go to [window designs](#window-pane), [redundancy screening](#screening), or [FDA intervals](#fda). The [figures](#figures) and [table outputs](#tables) are shown below. Expand **Show R code** under any step to inspect or copy the code.
+You can read the [figures](#figures) and [tables](#tables) directly in this HTML. To follow a calculation, expand **Show R code** beneath its explanation. The source files and inputs are in the [reproduction repository](https://github.com/AlvesKS/windcut-manuscript).
 
 ## Reproduce the notebook from start to finish
 
-1. Use **R 4.6.0** and Quarto. Open R in the folder containing `analysis.qmd` and run the following once to restore the versions recorded in [`renv.lock`](renv.lock). The first restore may download packages. After restoring, run `renv::status()` to check the notebook environment.
+1. **Get the reproduction files.** Clone or download the [GitHub repository](https://github.com/AlvesKS/windcut-manuscript) in full. Use R 4.6.0 and Quarto. Open R at the root of your copy and run the command below to restore the versions in [`renv.lock`](https://github.com/AlvesKS/windcut-manuscript/blob/main/renv.lock). The first restore requires internet access and may require build tools. Check the environment with `renv::status()`.
 
    ```r
    renv::restore()
    ```
 
-2. In the same R session, install the archived **windcut 0.2.1** source included in this repository. This is the exact build used for the analysis, not a dependency fetched by `renv::restore()`.
+2. **Install windcut 0.2.1.** In the same R session, install the exact package build [supplied in the repository](https://github.com/AlvesKS/windcut-manuscript/blob/main/vendor/windcut_0.2.1.tar.gz). This package is installed separately from the dependencies in the lockfile.
 
    ```r
    install.packages("vendor/windcut_0.2.1.tar.gz", repos = NULL, type = "source")
    ```
-3. Check that `data/blastwheat_case_study.rds` is present. Rendering uses that snapshot along with the simulated datasets bundled with windcut; it does not download weather or reload `BlastWheat` from `r4pde`.
-4. Open a terminal in the folder containing `analysis.qmd` and run the following command. The permutation runs can take a few minutes. Open `analysis.html` when Quarto finishes.
+3. **Use the supplied data.** Check that `data/blastwheat_case_study.rds` is present. The notebook uses that file and the simulated datasets bundled with windcut. No data preparation command is needed.
+4. **Render the notebook.** In a terminal in the folder containing `analysis.qmd`, run the command below. The FDA permutation tests can take a few minutes. Open `analysis.html` when Quarto finishes.
 
    ```sh
    quarto render analysis.qmd --to html
    ```
-
-This repository reproduces the analytical outputs, not the manuscript PDF. See [Saved outputs](#outputs) for what the notebook writes.
 
 # Set up the analysis {#setup}
 
@@ -207,7 +208,11 @@ fda_features <- extract_fda_features(
 
 ## Load and check the case-study inputs
 
-The cache combines the disease records published by De Cól et al. (2024), distributed as `BlastWheat`, with a NASA POWER snapshot retrieved on 11 May 2026. This is the snapshot used in our demonstration, not the original authors' weather input. Use the cache as supplied for an exact rerun. The [preparation script](data-raw/prepare-blastwheat-case-study.R) describes its construction; `--refresh-power` would retrieve a different snapshot.
+The input file pairs disease records from De Cól et al. (2024), distributed as `BlastWheat`, with daily weather estimates we retrieved from NASA POWER on 11 May 2026. The disease records come from the published study; the weather file is our own snapshot for this demonstration.
+
+::: {.callout-note title="Use the supplied snapshot"}
+An exact rerun starts from the supplied `data/blastwheat_case_study.rds`. Rendering reads this file directly. It does not download weather or run the preparation script.
+:::
 
 `case_id` connects one disease observation to its 29 daily weather records, from day -14 to day +14 relative to wheat heading. The checks confirm that there are 143 cases and 4,147 daily rows, without duplicate case-date pairs or missing weather values. Cases with incidence of at least 20% are classified as outbreaks.
 
@@ -1314,7 +1319,7 @@ knitr::include_graphics(fig_main_fda_combined)
 
 # Inspect the table outputs {#tables}
 
-The objects below provide the tabular outputs used to prepare and verify the manuscript tables. They are saved in the analysis cache for inspection and comparison with the LaTeX manuscript.
+The tables below show the inputs, window counts, and extracted predictors. The same result objects are saved in the analysis cache so they can be inspected in R.
 
 ## Datasets at a glance
 
@@ -1494,15 +1499,22 @@ knitr::kable(fda_interval_table, digits = 3, caption = "Retained intervals and g
 | `data/blastwheat-fda-seed2027.csv` | Intervals from the second seed, kept separate from the primary run. |
 | `figs/main/` | The four PNGs for Figures 2–5. |
 
-Read the main cache with `readRDS("data/manuscript-results.rds")`. For example, inspect `results$window_strategy_table` after assigning the cache to `results`. Use `results$blast_fda_features` and `results$blast_fda_features_alpha_001` for the 0.05 and 0.01 predictor tables, respectively.
+To inspect the saved results in R, load the cache and open the table of window counts:
 
-## Generate the workflow diagram separately
+```r
+results <- readRDS("data/manuscript-results.rds")
+results$window_strategy_table
+```
 
-Figures 2--5 come from the notebook. Figure 1 is a workflow diagram generated separately by [`figs/workflow/build_figure_1.py`](figs/workflow/build_figure_1.py). The notebook does not compile a LaTeX manuscript.
+For the FDA predictors, use `results$blast_fda_features` at alpha 0.05 or `results$blast_fda_features_alpha_001` at alpha 0.01.
 
-### Python source for Figure 1
+## Audit the input snapshot (optional)
 
-The renderer reads the figure text from [`figure_1.json`](figs/workflow/figure_1.json) beside the script and writes the SVG, vector PDF, and 600-dpi PNG to that folder. The source below is displayed for inspection and is not run during the notebook render. To regenerate the diagram, install `pillow`, `reportlab`, and `pypdfium2` in Python, then run this command from the repository root:
+The [input preparation script](https://github.com/AlvesKS/windcut-manuscript/blob/main/data-raw/prepare-blastwheat-case-study.R) records how disease records were linked to daily NASA POWER data. With the snapshot present, a normal run just checks the file and exits without contacting NASA. The `--refresh-power` option instead queries NASA POWER and **replaces** the snapshot. A refresh requires `r4pde`, `nasapower`, and network access, and it is not part of reproducing the paper.
+
+## Reproduce the workflow diagram
+
+The [Python script](https://github.com/AlvesKS/windcut-manuscript/blob/main/figs/workflow/build_figure_1.py) generates Figure 1 separately from the data figures. It reads [`figure_1.json`](https://github.com/AlvesKS/windcut-manuscript/blob/main/figs/workflow/figure_1.json) and writes an SVG, a vector PDF, and a 600-dpi PNG. The source is shown below but is not executed by the notebook. To regenerate the diagram, install `pillow`, `reportlab`, and `pypdfium2`, then run this command from the root of your repository copy:
 
 ```sh
 python figs/workflow/build_figure_1.py

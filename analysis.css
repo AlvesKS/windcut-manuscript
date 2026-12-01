@@ -1,0 +1,69 @@
+:root {
+  --notebook-ink: #182825;
+  --notebook-accent: #155d56;
+  --notebook-line: #dbe4e1;
+}
+
+#quarto-document-content {
+  color: var(--notebook-ink);
+  line-height: 1.6;
+  min-width: 0;
+}
+
+#title-block-header {
+  border-top: 4px solid var(--notebook-accent);
+  border-bottom: 1px solid var(--notebook-line);
+  padding: 1.25rem 0;
+  margin-bottom: 2rem;
+}
+
+#title-block-header .title {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+#title-block-header .subtitle {
+  color: var(--notebook-accent);
+  font-size: 1.1rem;
+}
+
+main section.level1 > h1 {
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--notebook-line);
+  font-size: 1.55rem;
+}
+
+main section.level2 > h2 {
+  font-size: 1.22rem;
+  font-weight: 650;
+}
+
+main details > summary {
+  color: var(--notebook-accent);
+  font-weight: 600;
+  padding: 0.35rem 0;
+}
+
+main table {
+  font-size: 0.93rem;
+}
+
+main table :is(th, td) {
+  overflow-wrap: anywhere;
+}
+
+main table thead {
+  background: #edf5f2;
+}
+
+main figure img {
+  max-width: 100%;
+  height: auto;
+}
+
+@media (max-width: 575px) {
+  #title-block-header .title {
+    font-size: 1.6rem;
+  }
+}
