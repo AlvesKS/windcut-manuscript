@@ -1,3 +1,17 @@
+script_arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+stopifnot(length(script_arg) == 1L)
+manuscript_dir <- dirname(dirname(normalizePath(sub("^--file=", "", script_arg))))
+out_dir <- file.path(manuscript_dir, "data")
+out_file <- file.path(out_dir, "blastwheat_case_study.rds")
+if (file.exists(out_file) && !"--refresh-power" %in% commandArgs(TRUE)) {
+  cached <- readRDS(out_file)
+  stopifnot(nrow(cached$assessments) == 143L, nrow(cached$weather) == 4147L,
+            !anyDuplicated(cached$weather[c("case_id", "date")]),
+            all(table(cached$weather$case_id) == 29L))
+  message("Using the archived NASA POWER cache generated at ", cached$generated_at,
+          ". No network request made. Use --refresh-power only to create a new snapshot.")
+  quit(status = 0)
+}
 library(nasapower)
 
 load_blastwheat <- function() {
@@ -12,9 +26,7 @@ load_blastwheat <- function() {
   get("BlastWheat", envir = env)
 }
 
-out_dir <- "data"
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-out_file <- file.path(out_dir, "blastwheat_case_study.rds")
 
 blast <- load_blastwheat()
 

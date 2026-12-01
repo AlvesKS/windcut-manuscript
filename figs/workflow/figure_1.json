@@ -1,0 +1,19 @@
+{
+  "environment": {"title":"Environmental time series", "body":"Repeated measurements with timestamps and, where applicable, a series identifier."},
+  "assessment": {"title":"Assessment information", "body":"One row per assessment, with an identifier and a biological reference time (e.g., wheat heading). A two-level outcome group is required for FDA."},
+  "check": {"title":"Check inputs", "body":"Check timestamps, identifiers, and the link between records and assessments."},
+  "derive": {"title":"Derive additional variables", "body":"Add variables when relevant to the analysis.", "functions":["derive_vpd()", "derive_dew_point()"], "examples":true},
+  "aggregate": {"title":"Aggregate to daily values", "body":"Summarise sub-daily measurements when daily values are needed.", "functions":["aggregate_to_daily()"], "arguments":"statistics · .conditions"},
+  "a": "A  Window-pane analysis", "b":"B  Functional data analysis",
+  "define": {"title":"Specify individual windows", "body":"Set the start and end relative to the reference event.", "functions":["define_windows()"]},
+  "grid": {"title":"Generate a window grid", "body":"Set the offset range, window widths, and sliding step.", "functions":["make_windows()"]},
+  "fda": {"title":"Identify intervals from trajectory differences", "body":"Compare two outcome groups on a common relative-time grid. Use interval-wise permutation tests to select intervals separately for each variable.", "functions":["run_fda_analysis()"]},
+  "window": {"title":"Summarise measurements within each window", "body":"Align records to the reference event and apply the specified summaries.", "rule":"Include the start and exclude the end.", "functions":["window_pane()"], "arguments":"statistics · .conditions"},
+  "extract": {"title":"Summarise within retained intervals", "body":"Apply the specified summaries to each variable's original measurements.", "rule":"Include both endpoints.", "functions":["extract_fda_features()"], "arguments":"statistics"},
+  "statistics": {"title":"Variable-wise summaries", "argument":"statistics", "body":"Apply standard R functions, package helpers, or custom summaries. Examples: means, totals, threshold counts, and spell durations."},
+  "conditions": {"title":"Joint conditions", "argument":".conditions", "body":"Summarise observations that meet a condition defined across variables."},
+  "output": {"title":"Predictors and coverage diagnostics", "features":"one row per assessment; predictors identified by variable or condition, summary, and period.", "coverage":"observed and expected counts and predictor-specific missingness."},
+  "redundancy": {"title":"Assess redundancy", "body":"Flag correlated predictors without using the outcome.", "functions":["screen_feature_correlations()"]},
+  "associations": {"title":"Explore associations with the outcome", "body":"Rank marginal associations; adjust p-values if requested.", "functions":["screen_window_features()"]},
+  "modelling": {"title":"Downstream statistical modelling", "body":"Outside windcut."}
+}

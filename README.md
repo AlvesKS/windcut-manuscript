@@ -1,34 +1,31 @@
-# Windcut manuscript
+# windcut: manuscript analyses
 
-Quarto source for the manuscript **Windcut: An R package for window-based feature engineering of environmental time series**.
+This repository reproduces the wheat blast case study in *windcut: Engineering predictors from environmental time series for inference and prediction in plant pathology*, by Kaique S. Alves and Emerson M. Del Ponte. The manuscript source, literature, and historical analyses are not part of this repository.
 
-The manuscript text is in `index.qmd`. The documented, reproducible analysis used to generate cached tables, data summaries, and figures is in `analysis.qmd`.
+## Reproduce the analysis
 
-## Render
+1. Install [R 4.6.0](https://cran.r-project.org/) and [Quarto](https://quarto.org/). Open R in the repository root.
+2. Restore the R dependencies and install the exact windcut build supplied here:
 
-Render the manuscript with:
+   ```r
+   renv::restore(prompt = FALSE)
+   install.packages("vendor/windcut_0.2.1.tar.gz", repos = NULL, type = "source")
+   ```
 
-```powershell
-quarto render
-```
+   The first restore needs internet access and may compile packages from source. Use the R build tools for your platform (Rtools on Windows) if binaries are unavailable.
 
-Regenerate analysis objects and figures before rendering the manuscript with:
+3. Open a terminal in the repository root and render:
 
-```powershell
-quarto render analysis.qmd
-quarto render
-```
+   ```sh
+   quarto render analysis.qmd --to html
+   ```
 
-During local development, `analysis.qmd` first looks for a development copy of the `windcut` package using the `WINDCUT_PACKAGE_DIR` environment variable and common neighbouring directories. If no local package source is found, it loads the installed `windcut` package.
+Open `analysis.html`. The notebook explains the analysis and writes the data figures under `figs/main/` and the computed results under `data/`. The FDA permutation tests can take a few minutes. Figure 1 is generated separately from the Python and JSON sources in `figs/workflow/`; see the notebook's **Saved outputs** section.
 
-Example local setup:
+The supplied windcut source archive is MIT-licensed. Its SHA-256 is `63cdf747a78f8da99089b72f344703f7dd0568656da7f90b0a74832c21a28f8e`. The archive is separate from `renv.lock`, which pins the other R dependencies.
 
-```powershell
-$env:WINDCUT_PACKAGE_DIR = "D:\windcut"
-quarto render analysis.qmd
-quarto render
-```
+## Input data
 
-## Cached data
+The notebook reads the existing `data/blastwheat_case_study.rds` snapshot without downloading or refreshing inputs. The disease records are from De Cól, Coelho, and Del Ponte (2024), distributed as [`BlastWheat`](https://emdelponte.github.io/r4pde/reference/BlastWheat.html) in the MIT-licensed [r4pde package](https://emdelponte.github.io/r4pde/).
 
-The `data/` directory contains cached manuscript objects needed for reproducible rendering, including the wheat blast case-study weather histories and the derived manuscript result object. The preparation script for the wheat blast cache is in `data-raw/prepare-blastwheat-case-study.R`.
+The daily weather estimates were retrieved on 11 May 2026 from the Prediction Of Worldwide Energy Resources (POWER) project at NASA Langley Research Center, funded by NASA's Earth Science Division. See [NASA POWER's referencing guide](https://power.larc.nasa.gov/docs/referencing/). This snapshot is the input for our demonstration and is not the original authors' weather input. The [preparation script](data-raw/prepare-blastwheat-case-study.R) can check the cache. A refresh, which requires additional packages and network access, would produce a new snapshot rather than reproduce this one.

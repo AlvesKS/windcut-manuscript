@@ -1,8 +1,21 @@
 ---
-title: "Reproducible analysis for Windcut manuscript"
+title: "windcut: Engineering predictors from environmental time series for inference and prediction in plant pathology"
+subtitle: "Reproducible analysis notebook"
+author:
+  - name: Kaique S. Alves
+    email: kaiquedsalves@gmail.com
+    corresponding: true
+    affiliations:
+      - name: "Bayer Crop Science, Uberlandia, MG, Brazil"
+  - name: Emerson M. Del Ponte
+    affiliations:
+      - name: "Departamento de Fitopatologia, Universidade Federal de Viçosa, Viçosa, MG, Brazil"
 format:
   html:
     toc: true
+    toc-depth: 2
+    code-fold: true
+    code-summary: "Show R code"
     embed-resources: true
 execute:
   echo: true
@@ -10,69 +23,49 @@ execute:
   warning: false
 ---
 
-# Purpose
+# Start here {#start}
 
-This notebook contains the code used to generate the analyses, tables, and figures reported in the manuscript `Windcut: An R package for window-based feature engineering of environmental time series`. The manuscript file `index.qmd` is intentionally kept mostly as scientific text, captions, and display calls. This file performs the computational work and saves a cached result object to `data/manuscript-results.rds`, which is then loaded by `index.qmd` during rendering.
+This notebook reproduces the analyses for *windcut: Engineering predictors from environmental time series for inference and prediction in plant pathology*. It follows the two routes used in the wheat blast case study. The **window-pane** route starts with periods defined by the researcher. The **functional data analysis (FDA)** route uses differences between outbreak and nonoutbreak trajectories to locate candidate periods. Both routes summarise the weather within those periods to produce one predictor value per case and summary.
 
-The workflow is organised around the same user-facing path described in the manuscript: load package data, construct window-pane features, reconstruct the wheat blast case-study outputs, verify selected feature calculations, run exploratory screening, run functional data analysis, generate figures, and save all objects needed by the manuscript.
+To check a result from the paper, go to [window designs](#window-pane), [redundancy screening](#screening), or [FDA intervals](#fda). The [figures](#figures) and [table outputs](#tables) are shown below. Expand **Show R code** under any step to inspect or copy the code.
 
-# Analysis setup and feature generation
+## Reproduce the notebook from start to finish
 
-The code below loads the development version of `windcut`, imports the package-included demonstration datasets, loads the cached wheat blast case-study weather histories, and computes all feature tables and screening summaries used in the manuscript.
+1. Use **R 4.6.0** and Quarto. Open R in the folder containing `analysis.qmd` and run the following once to restore the versions recorded in [`renv.lock`](renv.lock). The first restore may download packages. After restoring, run `renv::status()` to check the notebook environment.
+
+   ```r
+   renv::restore()
+   ```
+
+2. In the same R session, install the archived **windcut 0.2.1** source included in this repository. This is the exact build used for the analysis, not a dependency fetched by `renv::restore()`.
+
+   ```r
+   install.packages("vendor/windcut_0.2.1.tar.gz", repos = NULL, type = "source")
+   ```
+3. Check that `data/blastwheat_case_study.rds` is present. Rendering uses that snapshot along with the simulated datasets bundled with windcut; it does not download weather or reload `BlastWheat` from `r4pde`.
+4. Open a terminal in the folder containing `analysis.qmd` and run the following command. The permutation runs can take a few minutes. Open `analysis.html` when Quarto finishes.
+
+   ```sh
+   quarto render analysis.qmd --to html
+   ```
+
+This repository reproduces the analytical outputs, not the manuscript PDF. See [Saved outputs](#outputs) for what the notebook writes.
+
+# Set up the analysis {#setup}
+
+The setup loads `windcut` and its two simulated datasets. `window_pane_demo_data` provides hourly and daily weather and simulated intensity for ten sites. `fda_demo_data` provides 80 daily trajectories with simulated binary outcomes. These datasets let us exercise the two workflows under controlled conditions; the empirical analyses use a separate input loaded later.
 
 ```{r}
-find_windcut_package <- function() {
-  candidates <- c(
-    Sys.getenv("WINDCUT_PACKAGE_DIR", unset = NA_character_),
-    "..",
-    "../..",
-    "../../.."
-  )
-
-  candidates <- unique(stats::na.omit(candidates))
-  candidates <- normalizePath(candidates, winslash = "/", mustWork = FALSE)
-
-  for (candidate in candidates) {
-    description <- file.path(candidate, "DESCRIPTION")
-    if (!file.exists(description)) {
-      next
-    }
-
-    description_lines <- readLines(description, warn = FALSE)
-    if (any(grepl("^Package:\\s+windcut\\s*$", description_lines))) {
-      return(candidate)
-    }
-  }
-
-  NA_character_
-}
-
-load_windcut <- function() {
-  package_dir <- find_windcut_package()
-
-  if (!is.na(package_dir)) {
-    pkgload::load_all(package_dir, quiet = TRUE)
-    options(windcut.package_dir = package_dir)
-    return(invisible(package_dir))
-  }
-
-  suppressPackageStartupMessages(library(windcut))
-  options(windcut.package_dir = NA_character_)
-  invisible(NA_character_)
-}
-
+library(windcut)
 load_windcut_demo_data <- function(object_name) {
-  package_dir <- getOption("windcut.package_dir", NA_character_)
-  if (!is.na(package_dir)) {
-    load(file.path(package_dir, "data", paste0(object_name, ".rda")), envir = .GlobalEnv)
-    return(invisible(TRUE))
-  }
-
   data(list = object_name, package = "windcut", envir = .GlobalEnv)
-  invisible(TRUE)
 }
-
-load_windcut()
+if (as.character(getNamespaceVersion("windcut")) != "0.2.1") {
+  stop("Install windcut 0.2.1 from vendor/windcut_0.2.1.tar.gz.")
+}
+if (!requireNamespace("fdatest", quietly = TRUE)) {
+  stop("The FDA tests require fdatest. Run renv::restore() in the manuscript directory.")
+}
 
 library(dplyr)
 library(knitr)
@@ -111,6 +104,13 @@ interpret_feature <- function(feature) {
   )
 }
 
+```
+
+## Controlled example: windows on simulated weather
+
+The daily records are already bundled with the package. The site identifier links the weather records to the simulated assessments, and the assessment date anchors the windows. This example exercises window construction, summarisation, and screening before those operations are applied to the wheat blast data.
+
+```{r}
 window_weather <- window_pane_demo_data$weather
 window_assessments <- window_pane_demo_data$assessments
 window_weather_cols <- c(
@@ -142,7 +142,7 @@ make_window_features <- function(windows) {
     weather_cols = window_weather_cols,
     time_col = "time",
     statistics = window_statistics
-  )
+  )$features
 }
 
 weekly_windows <- make_windows(min_offset = -49, max_offset = 0, width = 7, slide_by = 7)
@@ -168,6 +168,13 @@ correlation_screen <- screen_feature_correlations(
   threshold = 0.80
 )
 
+```
+
+## Controlled example: intervals on simulated trajectories
+
+Join the binary outcome to each site's weather trajectory and compare the two groups on the simulated relative-day grid. This example uses 199 permutations and extracts a mean for each retained interval. A check below verifies that the intervals map to the expected feature columns.
+
+```{r}
 fda_data <- fda_demo_data$weather_daily |>
   left_join(
     fda_demo_data$assessments[, c("site_id", "wm_class")],
@@ -192,13 +199,42 @@ fda_features <- extract_fda_features(
   fda_analysis,
   alpha = 0.05,
   statistics = "mean"
-)
+)$features
 
+```
+
+# Window-pane analysis of wheat blast {#window-pane}
+
+## Load and check the case-study inputs
+
+The cache combines the disease records published by De Cól et al. (2024), distributed as `BlastWheat`, with a NASA POWER snapshot retrieved on 11 May 2026. This is the snapshot used in our demonstration, not the original authors' weather input. Use the cache as supplied for an exact rerun. The [preparation script](data-raw/prepare-blastwheat-case-study.R) describes its construction; `--refresh-power` would retrieve a different snapshot.
+
+`case_id` connects one disease observation to its 29 daily weather records, from day -14 to day +14 relative to wheat heading. The checks confirm that there are 143 cases and 4,147 daily rows, without duplicate case-date pairs or missing weather values. Cases with incidence of at least 20% are classified as outbreaks.
+
+```{r}
 blast_case <- readRDS("data/blastwheat_case_study.rds")
 blast_assessments <- blast_case$assessments
 blast_weather <- blast_case$weather
-blast_windows <- blast_case$windows
-attr(blast_windows, "reference_col") <- "heading_time"
+stopifnot(nrow(blast_assessments) == 143L, nrow(blast_weather) == 4147L,
+          !anyDuplicated(blast_weather[c("case_id", "date")]),
+          all(table(blast_weather$case_id) == 29L),
+          !anyNA(blast_weather), all(blast_weather$daily_rain >= 0),
+          all(blast_assessments$outbreak == (blast_assessments$inc_mean >= 20)),
+          !any(blast_assessments$inc_mean == 20))
+```
+
+## Apply the four published windows
+
+Wheat heading is day 0. Window-pane intervals include the start and exclude the end. For example, `wb1` spans `[-7, 1)` and includes days -7 through 0, so it contains eight records. Each of the other three windows contains seven.
+
+The code computes eight summaries per window: the means of relative humidity and the three temperature variables, two threshold counts, a precipitation total, and a rainy-day count. Multiplying the window means of temperature and relative humidity yields a ninth predictor. Four windows therefore yield 36 predictors. This demonstrates the published construction with the weather snapshot described above.
+
+```{r}
+# Offsets are relative to heading; the right endpoint is excluded.
+blast_windows <- define_windows(
+  list(wb2 = c(-14, -7), wb1 = c(-7, 1), wa1 = c(1, 8), wa2 = c(8, 15)),
+  reference_col = "heading_time"
+)
 
 blast_statistics <- list(
   daily_mean_rh = list(mean = "mean", days_at_or_above_90 = count_at_or_above(90)),
@@ -225,7 +261,7 @@ blast_features <- window_pane(
   time_col = "time",
   unit = "days",
   statistics = blast_statistics
-)
+)$features
 
 for (window_label in blast_windows$label) {
   blast_features[[paste0("daily_mean_temp_x_daily_mean_rh_", window_label)]] <-
@@ -239,6 +275,13 @@ blast_feature_cols <- grep(
   value = TRUE
 )
 
+```
+
+## Verify the predictor values directly
+
+For the first case in the cache, select records by the window boundaries without using `window_pane()`. Compare three manual calculations with their corresponding package outputs: a temperature mean, a precipitation total, and a humidity threshold count.
+
+```{r}
 manual_blast_window <- function(selected_case_id, window_label) {
   window_row <- blast_windows |>
     filter(label == window_label) |>
@@ -289,12 +332,23 @@ verification_checks <- tibble::tibble(
     )
   )
 
+```
+
+```{r}
+#| echo: false
+knitr::kable(verification_checks, digits = 6, caption = "Manual checks for one wheat blast case.")
+```
+
+The simulated FDA example checks a different step. For each interval returned at alpha 0.05, a mean-feature column with the corresponding endpoints should appear in the extracted table.
+
+```{r}
+format_offset <- windcut:::.format_offset
 simulated_fda_consistency <- fda_analysis$interval_summary |>
   filter(alpha == 0.05, !is.na(start)) |>
   transmute(
     Variable = gsub("deg C", "°C", variable_label, fixed = TRUE),
     Interval = paste0("[", start, ", ", end, "]"),
-    `Expected extracted column` = paste0("fda_", variable, "_mean_", start, "_", end),
+    `Expected extracted column` = paste0("fda_", variable, "_mean_", format_offset(start), "_", format_offset(end)),
     `Column returned` = if_else(
       `Expected extracted column` %in% names(fda_features),
       "Yes",
@@ -310,9 +364,19 @@ if (nrow(simulated_fda_consistency) == 0) {
     `Column returned` = "Not applicable"
   )
 }
+stopifnot(all(simulated_fda_consistency$`Column returned` != "No"))
 
+```
+
+## Change the window design while keeping the summaries fixed
+
+The first alternative slides a seven-day window by one day. The second slides windows of three, five, or seven days by two days. Both are constrained to `[-14, 15)` and use the same nine summaries per window. See the [window design table](#window-table) for how the grid changes the number of predictors.
+
+The block also counts days when the specified temperature and humidity conditions hold **on the same day**. This joint-condition predictor is a separate example and is not included in the comparison among window designs.
+
+```{r}
 make_blast_features <- function(windows) {
-  window_pane(
+  result <- window_pane(
     weather = blast_weather,
     assessments = blast_assessments,
     windows = windows,
@@ -329,7 +393,13 @@ make_blast_features <- function(windows) {
     time_col = "time",
     unit = "days",
     statistics = blast_statistics
-  )
+  )$features
+  for (label in windows$label) {
+    result[[paste0("daily_mean_temp_x_daily_mean_rh_", label)]] <-
+      result[[paste0("daily_mean_temp_mean_", label)]] *
+      result[[paste0("daily_mean_rh_mean_", label)]]
+  }
+  result
 }
 
 blast_dense_windows <- make_windows(
@@ -353,6 +423,22 @@ blast_variable_features <- make_blast_features(blast_variable_windows)
 blast_variable_feature_cols <- grep("_window_", names(blast_variable_features), value = TRUE)
 blast_variable_predictor_cols <- blast_variable_feature_cols[!grepl("^n_obs_", blast_variable_feature_cols)]
 
+# A separate example adds a joint condition without changing the comparable grids.
+blast_condition_features <- window_pane(
+  weather = blast_weather, assessments = blast_assessments, windows = blast_windows,
+  reference_col = "heading_time", id_col = "case_id", response_col = "outbreak",
+  weather_cols = character(), time_col = "time", unit = "days",
+  statistics = list(.conditions = list(warm_humid_days = count_when(
+    daily_mean_temp >= 22 & daily_mean_temp <= 28 & daily_mean_rh >= 90)))
+)$features
+
+```
+
+# Screen the candidate predictors {#screening}
+
+**Redundancy screening** uses only relationships among predictors. We apply the same threshold of 0.80 to absolute Spearman correlations in each window design and compare how many predictors remain. **Response-linked screening** is a separate, optional example for the published windows: it ranks marginal associations with outbreak status. Neither procedure fits or validates a disease prediction model.
+
+```{r}
 blast_screened_features <- screen_window_features(
   data = blast_features,
   response_col = "outbreak",
@@ -380,6 +466,15 @@ blast_variable_correlation_screen <- screen_feature_correlations(
   threshold = 0.80
 )
 
+```
+
+# Functional data analysis of wheat blast {#fda}
+
+## Compare trajectories on a common daily grid
+
+Instead of defining windows in advance, compare each of the five daily weather variables between the outbreak and nonoutbreak groups. We test on the observed daily grid with 9,999 permutations and seed 2026. We apply both cutoffs, alpha 0.05 and 0.01, to the same corrected p-values. A retained interval contains at least five consecutive days below its cutoff. Smoothing the displayed group means does not change the test inputs.
+
+```{r}
 blast_fda_data <- blast_weather |>
   left_join(
     blast_assessments[, c("case_id", "outbreak")],
@@ -394,8 +489,9 @@ blast_fda_data <- blast_weather |>
   )
 
 blast_value_labels <- tibble::tibble(
-  variable = c("daily_mean_temp", "daily_mean_rh", "daily_rain"),
-  label = c("Mean air temperature (°C)", "Relative humidity (%)", "Rainfall (mm day⁻¹)")
+  variable = c("daily_mean_temp", "daily_min_temp", "daily_max_temp", "daily_mean_rh", "daily_rain"),
+  label = c("Mean air temperature (°C)", "Minimum air temperature (°C)",
+            "Maximum air temperature (°C)", "Mean relative humidity (%)", "Daily precipitation (mm)")
 )
 
 set.seed(2026)
@@ -407,19 +503,67 @@ blast_fda_analysis <- run_fda_analysis(
   value_cols = blast_value_labels$variable,
   value_labels = blast_value_labels,
   alpha = c(0.05, 0.01),
-  n_permutations = 199,
+  n_permutations = 9999,
+  min_interval_length = 5,
   smooth_method = "spline",
   smooth_args = list(df = 8),
   reference_group = "nonoutbreak",
   comparison_group = "outbreak",
   quiet = TRUE
 )
+```
+
+## Turn retained intervals into predictors
+
+Summarise each variable over its own retained intervals, including both endpoints. Temperature contributes a mean, relative humidity contributes a mean and a humid-day count, and precipitation contributes a mean, a total, and a rainy-day count. The two feature tables, one per cutoff, each have one row per case.
+
+```{r}
+blast_fda_statistics <- list(
+  .default = "mean",
+  daily_mean_rh = list(mean = "mean", humid_days = count_at_or_above(90)),
+  daily_rain = list(mean = "mean", total = "sum", rainy_days = count_above(0))
+)
 blast_fda_features <- extract_fda_features(
   blast_fda_analysis,
   alpha = 0.05,
-  statistics = "mean"
-)
+  statistics = blast_fda_statistics
+)$features
+blast_fda_features_alpha_001 <- extract_fda_features(
+  blast_fda_analysis,
+  alpha = 0.01,
+  statistics = blast_fda_statistics
+)$features
+stopifnot(all(verification_checks$Agreement == "Yes"))
+saveRDS(blast_fda_analysis, "data/blastwheat-fda-analysis.rds")
 
+```
+
+## Check sensitivity to the permutation seed
+
+Repeat the interval test with seed 2027 and the same permutation count and interval criteria. The second run is a check of Monte Carlo sensitivity. Its intervals are saved separately and do not replace the primary results.
+
+```{r}
+# Check seed sensitivity without choosing a run to match the published windows.
+set.seed(2027)
+blast_fda_sensitivity <- run_fda_analysis(
+  data = blast_fda_data, id_col = "case_id", time_col = "relative_day",
+  group_col = "outbreak_class", value_cols = blast_value_labels$variable,
+  value_labels = blast_value_labels, alpha = c(0.05, 0.01),
+  n_permutations = 9999, min_interval_length = 5,
+  reference_group = "nonoutbreak", comparison_group = "outbreak", quiet = TRUE
+)
+write.csv(blast_fda_sensitivity$interval_summary,
+          "data/blastwheat-fda-seed2027.csv", row.names = FALSE)
+
+```
+
+# Recreate the manuscript figures {#figures}
+
+## Prepare the trajectories for Figure 2
+
+Each dataset keeps its own relative-time origin: the assessment date for the simulated window-pane series, the simulated day-zero reference for the FDA series, and heading for the wheat blast cases. This preparation is for plotting, not an additional transformation of the predictor inputs.
+
+```{r}
 window_time_series <- window_weather |>
   left_join(
     window_assessments[, c("site_id", "assessment_time")],
@@ -566,9 +710,9 @@ weather_time_series_mean <- weather_time_series |>
 
 ```
 
-# Figure generation
+## Figure 2. Weather trajectories across datasets
 
-The code below generates the four figure files included in the main manuscript. The figures are saved in `figs/main` and then loaded by `index.qmd` with `knitr::include_graphics()`. Keeping figure creation here avoids graph-building code in the manuscript text while preserving the full plotting code used for the paper.
+Thin lines show the individual series, and heavier lines show the mean across series at each relative day. Use the reference event and units specific to each row of the figure.
 
 ```{r}
 library(cowplot)
@@ -600,7 +744,8 @@ fig_main_blast_windows <- file.path(fig_main_dir, "fig-wheat-blast-window-strate
 fig_main_screening <- file.path(fig_main_dir, "fig-wheat-blast-screening.png")
 fig_main_fda_combined <- file.path(fig_main_dir, "fig-wheat-blast-fda-combined.png")
 
-plot_weather_row <- function(data, dataset_name, x_label, line_color, ncol = 4) {
+plot_weather_row <- function(data, dataset_name, x_label, line_color, ncol = 4,
+                             x_breaks = ggplot2::waiver()) {
   row_data <- data |>
     filter(dataset_label == dataset_name)
 
@@ -609,50 +754,91 @@ plot_weather_row <- function(data, dataset_name, x_label, line_color, ncol = 4) 
     summarise(mean_value = mean(value, na.rm = TRUE), .groups = "drop")
 
   ggplot(row_data, aes(relative_day, value, group = site_id)) +
-    geom_vline(xintercept = 0, linetype = "dashed", color = "gray55", linewidth = 0.35) +
-    geom_line(color = "gray72", alpha = 0.22, linewidth = 0.20) +
+    geom_vline(
+      data = data.frame(day = 0), aes(xintercept = day, linetype = "Day 0"),
+      color = "gray55", linewidth = 0.35, show.legend = TRUE,
+      key_glyph = function(data, params, size) {
+        if (identical(data$linetype, "dashed")) draw_key_vline(data, params, size) else grid::nullGrob()
+      }
+    ) +
+    geom_line(aes(linetype = "Individual series"), color = "gray72", alpha = 0.22, linewidth = 0.20) +
     geom_line(
       data = row_mean,
-      aes(relative_day, mean_value),
+      aes(relative_day, mean_value, linetype = "Mean across series"),
       inherit.aes = FALSE,
       color = line_color,
       linewidth = 0.75
     ) +
-    facet_wrap(~variable_label, scales = "free_y", ncol = ncol) +
-    labs(title = dataset_name, x = x_label, y = "Daily value") +
+    facet_wrap(~variable_label, scales = "free_y", ncol = ncol,
+               labeller = label_wrap_gen(width = 21)) +
+    scale_x_continuous(breaks = x_breaks) +
+    scale_linetype_manual(
+      name = NULL,
+      breaks = c("Individual series", "Mean across series", "Day 0"),
+      values = c("Individual series" = "solid", "Mean across series" = "solid", "Day 0" = "dashed"),
+      guide = guide_legend(override.aes = list(
+        colour = c("gray65", "gray20", "gray55"),
+        alpha = 1, linewidth = c(0.35, 0.85, 0.4)
+      ))
+    ) +
+    labs(title = dataset_name, x = x_label, y = NULL) +
     theme(
       plot.title = element_text(size = 10, face = "bold", hjust = 0),
       strip.background = element_rect(fill = "gray92", color = NA),
-      strip.text = element_text(size = 8.5, lineheight = 0.95),
+      strip.text = element_text(size = 8, lineheight = 0.95),
       axis.title = element_text(size = 9),
       axis.text = element_text(size = 7.5),
       panel.background = element_rect(fill = "white", color = NA),
-      plot.background = element_rect(fill = "white", color = NA)
+      plot.background = element_rect(fill = "white", color = NA),
+      legend.position = "bottom"
     )
 }
 
-weather_plot_data <- weather_time_series |>
+wheat_temperature_extremes <- blast_fda_data |>
+  select(site_id = case_id, relative_day, daily_min_temp, daily_max_temp) |>
+  pivot_longer(c(daily_min_temp, daily_max_temp), names_to = "variable", values_to = "value") |>
   mutate(
+    dataset_label = "Wheat blast case study",
+    variable_label = dplyr::recode(
+      variable,
+      daily_min_temp = "Minimum air temperature (°C)",
+      daily_max_temp = "Maximum air temperature (°C)"
+    )
+  )
+
+weather_plot_data <- weather_time_series |>
+  select(dataset_label, site_id, relative_day, variable_label, value) |>
+  bind_rows(wheat_temperature_extremes |> select(-variable)) |>
+  mutate(
+    dataset_label = dplyr::recode(
+      dataset_label,
+      "Window-pane demo" = "Simulated window-pane dataset",
+      "FDA demo" = "Simulated FDA dataset"
+    ),
     variable_label = dplyr::recode(
       variable_label,
-      "Mean air temperature (°C)" = "Mean air temperature (°C)",
-      "Rainfall (mm day-1)" = "Rainfall (mm day⁻¹)"
+      "Relative humidity (%)" = "Mean relative humidity (%)",
+      "Rainfall (mm day-1)" = "Daily precipitation (mm)",
+      "Leaf wetness (daily total)" = "Leaf wetness duration (h)",
+      "Leaf wetness proportion" = "Leaf wetness fraction (0–1)"
     ),
     variable_label = factor(
       variable_label,
       levels = c(
         "Mean air temperature (°C)",
-        "Relative humidity (%)",
-        "Rainfall (mm day⁻¹)",
-        "Leaf wetness (daily total)",
-        "Leaf wetness proportion"
+        "Minimum air temperature (°C)",
+        "Maximum air temperature (°C)",
+        "Mean relative humidity (%)",
+        "Daily precipitation (mm)",
+        "Leaf wetness duration (h)",
+        "Leaf wetness fraction (0–1)"
       )
     )
   )
 
 window_weather_plot <- plot_weather_row(
   weather_plot_data,
-  dataset_name = "Window-pane demo",
+  dataset_name = "Simulated window-pane dataset",
   x_label = "Days relative to assessment",
   line_color = "#3f7d58",
   ncol = 4
@@ -660,8 +846,8 @@ window_weather_plot <- plot_weather_row(
 
 fda_weather_plot <- plot_weather_row(
   weather_plot_data,
-  dataset_name = "FDA demo",
-  x_label = "Relative day",
+  dataset_name = "Simulated FDA dataset",
+  x_label = "Days relative to simulation day 0",
   line_color = "#c47f2c",
   ncol = 4
 )
@@ -671,21 +857,32 @@ wheat_weather_plot <- plot_weather_row(
   dataset_name = "Wheat blast case study",
   x_label = "Days relative to wheat heading",
   line_color = "#34699a",
-  ncol = 3
+  ncol = 5,
+  x_breaks = c(-14, -7, 0, 7, 14)
 )
 
-weather_overview_plot <- cowplot::plot_grid(
-  window_weather_plot,
-  fda_weather_plot,
-  wheat_weather_plot,
+weather_legend_grob <- ggplotGrob(window_weather_plot)
+weather_legend <- weather_legend_grob$grobs[[which(weather_legend_grob$layout$name == "guide-box-bottom")]]
+weather_legend <- grid::grobTree(
+  weather_legend, vp = grid::viewport(width = grid::grobWidth(weather_legend))
+)
+weather_rows <- cowplot::plot_grid(
+  window_weather_plot + theme(legend.position = "none"),
+  fda_weather_plot + theme(legend.position = "none"),
+  wheat_weather_plot + theme(legend.position = "none"),
   ncol = 1,
   align = "v",
+  axis = "l",
   labels = c("A", "B", "C"),
   label_size = 12,
   label_fontface = "bold",
   label_x = 0.01,
   label_y = 0.99,
   rel_heights = c(1.08, 1.08, 0.92)
+)
+
+weather_overview_plot <- cowplot::plot_grid(
+  weather_rows, weather_legend, ncol = 1, rel_heights = c(1, 0.06)
 )
 
 save_result_plot(weather_overview_plot, fig_main_weather, width = 8.2, height = 8.8)
@@ -732,6 +929,20 @@ wheat_weather_plot <- ggplot(blast_plot_data, aes(relative_day, value, group = s
     plot.background = element_rect(fill = "white", color = NA)
   )
 
+```
+
+```{r}
+#| echo: false
+#| out-width: "100%"
+#| fig-alt: "Daily weather trajectories for the two simulated datasets and the wheat blast case study."
+knitr::include_graphics(fig_main_weather)
+```
+
+## Figure 3. Positions and widths of the wheat blast windows
+
+Each segment represents one candidate window relative to heading. The figure contrasts the four published periods with the two sliding grids. The window count differs because both the widths and the spacing between starts determine which windows fit inside the available weather history.
+
+```{r}
 blast_window_strategy_data <- bind_rows(
   blast_windows |>
     transmute(strategy = "Published four-window design", relative_start, relative_end, width, label),
@@ -775,10 +986,15 @@ blast_window_strategy_plot <- ggplot(
     size = 3.1,
     color = "gray25"
   ) +
-  facet_wrap(~strategy, ncol = 1, scales = "free_y") +
+  lemon::facet_rep_wrap(~strategy, ncol = 1, scales = "free_y",
+                       repeat.tick.labels = "x", labeller = as_labeller(c(
+    "Published four-window design" = "A. Published four-window design",
+    "Dense 7-day scan, 1-day step" = "B. Fixed-width scan (7-day windows, 1-day step)",
+    "Variable-width scan, 2-day step" = "C. Variable-width scan (3-, 5-, and 7-day windows, 2-day step)"
+  ))) +
   scale_color_manual(values = c("3 d" = "#6a994e", "5 d" = "#bc6c25", "7 d" = "#34699a", "8 d" = "#7a4b94"), name = "Window width") +
   scale_x_continuous(breaks = seq(-14, 14, by = 7), limits = c(-14.5, 15.5)) +
-  labs(x = "Days relative to wheat heading", y = "Candidate window") +
+  labs(x = "Days relative to wheat heading", y = NULL) +
   theme(
     legend.position = "bottom",
     legend.title = element_text(size = 9),
@@ -786,17 +1002,33 @@ blast_window_strategy_plot <- ggplot(
     legend.key.width = grid::unit(0.7, "cm"),
     strip.background = element_rect(fill = "gray92", color = NA),
     strip.text = element_text(size = 9),
+    axis.title.x = element_text(size = 9),
+    axis.text.x = element_text(size = 9),
     axis.text.y = element_blank(),
     axis.ticks.y = element_blank(),
     panel.background = element_rect(fill = "white", color = NA),
     plot.background = element_rect(fill = "white", color = NA)
   )
 
-save_result_plot(blast_window_strategy_plot, fig_main_blast_windows, width = 7.2, height = 6.4)
+save_result_plot(blast_window_strategy_plot, fig_main_blast_windows, width = 4.76, height = 6.4)
 
+```
+
+```{r}
+#| echo: false
+#| out-width: "100%"
+#| fig-alt: "Heading-relative window designs for the wheat blast case study."
+knitr::include_graphics(fig_main_blast_windows)
+```
+
+## Figure 4. Redundancy within each window design
+
+The upper panel shows the number of predictors generated and retained for each design. The lower panels show the Spearman correlations among the retained predictors. Outbreak status was not used in these comparisons.
+
+```{r}
 screening_counts_reframed <- tibble::tibble(
   Strategy = rep(
-    c("Published design", "Dense 7-day scan", "Variable-width scan"),
+    c("Published design", "Fixed-width scan", "Variable-width scan"),
     each = 2
   ),
   Stage = rep(c("Generated", "Retained"), times = 3),
@@ -812,7 +1044,7 @@ screening_counts_reframed <- tibble::tibble(
   mutate(
     Strategy = factor(
       Strategy,
-      levels = c("Published design", "Dense 7-day scan", "Variable-width scan")
+      levels = c("Variable-width scan", "Fixed-width scan", "Published design")
     ),
     Stage = factor(Stage, levels = c("Generated", "Retained"))
   )
@@ -832,7 +1064,7 @@ screening_count_plot_reframed <- ggplot(
   scale_x_continuous(expand = expansion(mult = c(0, 0.12))) +
   labs(x = "Number of feature columns", y = NULL) +
   theme(
-    legend.position = "bottom",
+    legend.position = "top",
     legend.text = element_text(size = 8),
     axis.title = element_text(size = 9),
     axis.text.x = element_text(size = 8),
@@ -845,7 +1077,6 @@ make_correlation_matrix_data <- function(data, feature_cols, strategy) {
     use = "pairwise.complete.obs",
     method = "spearman"
   )
-  matrix[is.na(matrix)] <- 0
   feature_order <- seq_along(feature_cols)
   names(feature_order) <- feature_cols
   as.data.frame(as.table(matrix)) |>
@@ -866,7 +1097,7 @@ screening_correlation_data_reframed <- bind_rows(
   make_correlation_matrix_data(
     blast_dense_features,
     blast_dense_correlation_screen$suggested_features,
-    "Dense 7-day scan"
+    "Fixed-width scan"
   ),
   make_correlation_matrix_data(
     blast_variable_features,
@@ -877,7 +1108,7 @@ screening_correlation_data_reframed <- bind_rows(
   mutate(
     strategy = factor(
       strategy,
-      levels = c("Published design", "Dense 7-day scan", "Variable-width scan")
+      levels = c("Published design", "Fixed-width scan", "Variable-width scan")
     )
   )
 
@@ -893,14 +1124,15 @@ screening_correlation_plot_reframed <- ggplot(
     high = "#0072B2",
     midpoint = 0,
     limits = c(-1, 1),
-    name = "rho",
+    name = "Spearman correlation",
+    na.value = "gray70",
     guide = guide_colorbar(
       title.position = "left",
       barwidth = grid::unit(3.0, "cm"),
       barheight = grid::unit(0.28, "cm")
     )
   ) +
-  labs(x = "Feature index", y = "Feature index") +
+  labs(x = "Retained feature", y = "Retained feature") +
   theme(
     legend.position = "bottom",
     legend.title = element_text(size = 8),
@@ -927,11 +1159,21 @@ screening_overview_plot_reframed <- cowplot::plot_grid(
 
 save_result_plot(screening_overview_plot_reframed, fig_main_screening, width = 7.2, height = 6.2)
 
-fda_label_lookup <- c(
-  daily_mean_temp = "Mean air temperature (°C)",
-  daily_mean_rh = "Relative humidity (%)",
-  daily_rain = "Rainfall (mm day⁻¹)"
-)
+```
+
+```{r}
+#| echo: false
+#| out-width: "100%"
+#| fig-alt: "Predictor counts and correlations among the retained wheat blast predictors."
+knitr::include_graphics(fig_main_screening)
+```
+
+## Figure 5. Group trajectories and retained FDA intervals
+
+The top row shows smoothed group means for the five variables. The bottom row shows the intervals retained at each cutoff after the five-day filter. The figure splines (with `spar = 0.45`) are fitted to the observed group means for display only. They are distinct from both the permutation tests and the package's group summaries returned with `df = 8`.
+
+```{r}
+fda_label_lookup <- stats::setNames(blast_value_labels$label, blast_value_labels$variable)
 
 fda_trajectory_data <- blast_fda_data |>
   select(case_id, outbreak_class, relative_day, all_of(names(fda_label_lookup))) |>
@@ -962,7 +1204,7 @@ smooth_fda_curve <- function(data, n = 200) {
   fit <- stats::smooth.spline(
     x = data$relative_day,
     y = data$value,
-    spar = 0.55
+    spar = 0.45
   )
   grid <- seq(min(data$relative_day), max(data$relative_day), length.out = n)
   prediction <- stats::predict(fit, x = grid)
@@ -980,12 +1222,14 @@ fda_trajectory_plot <- ggplot(
 ) +
   geom_vline(xintercept = 0, linetype = "dashed", color = "gray70", linewidth = 0.35) +
   geom_line(linewidth = 1.05, lineend = "round") +
-  facet_wrap(~variable_label, scales = "free_y", ncol = 3) +
+  facet_wrap(~variable_label, scales = "free_y", ncol = 5,
+             labeller = label_wrap_gen(width = 20)) +
+  scale_x_continuous(breaks = c(-14, 0, 14), limits = c(-14, 14)) +
   ggthemes::scale_color_colorblind(
     name = "Observed class",
     labels = c("Nonoutbreak", "Outbreak")
   ) +
-  labs(x = "Days relative to wheat heading", y = "Mean daily value") +
+  labs(x = "Days relative to wheat heading", y = NULL) +
   theme(
     legend.position = "bottom",
     strip.background = element_rect(fill = "gray92", color = NA),
@@ -1030,8 +1274,8 @@ fda_interval_plot <- ggplot(fda_interval_data, aes(y = alpha_label)) +
     size = 3,
     color = "gray45"
   ) +
-  facet_wrap(~variable_label, ncol = 3) +
-  scale_x_continuous(breaks = seq(-14, 14, by = 7)) +
+  facet_wrap(~variable_label, ncol = 5, labeller = label_wrap_gen(width = 20)) +
+  scale_x_continuous(breaks = c(-14, 0, 14), limits = c(-14, 14)) +
   labs(x = "Days relative to wheat heading", y = NULL) +
   theme(
     strip.background = element_rect(fill = "gray92", color = NA),
@@ -1048,6 +1292,7 @@ fda_combined_plot <- cowplot::plot_grid(
   fda_interval_plot,
   ncol = 1,
   align = "v",
+  axis = "l",
   labels = c("A", "B"),
   label_size = 12,
   label_fontface = "bold",
@@ -1060,116 +1305,107 @@ save_result_plot(fda_combined_plot, fig_main_fda_combined, width = 8.2, height =
 
 ```
 
-# Manuscript tables
+```{r}
+#| echo: false
+#| out-width: "100%"
+#| fig-alt: "Smoothed outbreak and nonoutbreak trajectories and retained intervals for both FDA cutoffs."
+knitr::include_graphics(fig_main_fda_combined)
+```
 
-The objects below are the final tables displayed by `index.qmd`. They are saved with the analysis cache so that the manuscript source only needs to print them.
+# Inspect the table outputs {#tables}
+
+The objects below provide the tabular outputs used to prepare and verify the manuscript tables. They are saved in the analysis cache for inspection and comparison with the LaTeX manuscript.
+
+## Datasets at a glance
+
+One series corresponds to one simulated site or one wheat blast case. The table distinguishes the resources bundled for learning the workflow from the published cases linked to cached daily weather for the empirical demonstration.
 
 ```{r}
 dataset_table <- tibble::tibble(
-  Dataset = c("`window_pane_demo_data`", "`BlastWheat` case study", "`fda_demo_data`"),
+  Dataset = c("`window_pane_demo_data`", "`fda_demo_data`", "`BlastWheat` case study"),
   Type = c(
     "Simulated",
-    "Published case study",
-    "Simulated"
+    "Simulated",
+    "Published case study"
   ),
-  Units = c(
+  `Number of series` = c(
     dplyr::n_distinct(window_pane_demo_data$weather$site_id),
-    blast_case$complete_metadata_rows,
-    dplyr::n_distinct(fda_demo_data$weather_daily$site_id)
+    dplyr::n_distinct(fda_demo_data$weather_daily$site_id),
+    blast_case$complete_metadata_rows
   ),
   Weather = c(
-    "Hourly to daily",
-    "Daily NASA POWER",
-    "Daily relative-day trajectories"
+    "Simulated hourly observations summarised by day and aligned to each site's assessment date.",
+    "Simulated daily weather series on a shared time axis, with day 0 as the simulation reference.",
+    "Daily NASA POWER weather estimates from 14 days before to 14 days after wheat heading."
   ),
   Response = c(
     "Simulated intensity",
-    "Observed outbreak class",
-    "Simulated class"
-  ),
-  Workflow = c(
-    "Window mechanics",
-    "Applied feature engineering",
-    "FDA regression test"
+    "Simulated class",
+    "Observed outbreak class"
   )
 )
 
+```
+
+```{r}
+#| echo: false
+knitr::kable(dataset_table)
+```
+
+## Window design and predictor counts {#window-table}
+
+Start by checking the number of windows and then the number of predictors. Each empirical window contributes nine predictors; changes in the table come from the design of the grid, not from changes in the summaries. The examples that follow show how each column name identifies the measurement, summary, and period.
+
+```{r}
 window_strategy_table <- tibble::tibble(
-  Source = c(
-    "Simulated",
-    "Simulated",
-    "Simulated",
-    "Simulated",
-    "Wheat blast",
-    "Wheat blast",
-    "Wheat blast"
-  ),
-  Strategy = c(
-    "Weekly",
-    "7-d, 2-d step",
-    "7-d, 1-d step",
-    "3/5/7-d, 2-d step",
-    "Published",
-    "7-d, 1-d step",
-    "3/5/7-d, 2-d step"
-  ),
+  Strategy = c("Published", "7-d, 1-d step", "3/5/7-d, 2-d step"),
   Grid = c(
-    "-49 to 0; width 7; step 7",
-    "-49 to 0; width 7; step 2",
-    "-49 to 0; width 7; step 1",
-    "-49 to 0; widths 3/5/7; step 2",
     "-14 to 14; labels wb2-wa2",
     "-14 to 14; width 7; step 1",
     "-14 to 14; widths 3/5/7; step 2"
   ),
-  Windows = c(
-    nrow(weekly_windows),
-    nrow(coarser_windows),
-    nrow(dense_windows),
-    nrow(variable_windows),
-    nrow(blast_windows),
-    nrow(blast_dense_windows),
-    nrow(blast_variable_windows)
-  ),
+  Windows = c(nrow(blast_windows), nrow(blast_dense_windows), nrow(blast_variable_windows)),
   Predictors = c(
-    length(grep("_window_", names(weekly_features), value = TRUE)[!grepl("^n_obs_", grep("_window_", names(weekly_features), value = TRUE))]),
-    nrow(coarser_windows) * 7,
-    length(dense_predictor_cols),
-    nrow(variable_windows) * 7,
     length(blast_feature_cols),
     length(blast_dense_predictor_cols),
     length(blast_variable_predictor_cols)
   )
 )
 
-example_features <- c(
-  "daily_mean_temp_mean_wb1",
-  "daily_mean_rh_days_at_or_above_90_wb1",
-  "daily_rain_total_wa1",
-  "daily_rain_rainy_days_wa1",
-  "daily_mean_temp_x_daily_mean_rh_wb1"
+feature_example_table <- tibble::tribble(
+  ~`Feature name`, ~`Weather variable`, ~Summary, ~Window,
+  "daily_mean_temp_mean_window_m07_z00", "Daily mean temperature (°C)", "Mean", "[-7, 0)",
+  "daily_mean_temp_mean_window_z00_p07", "Daily mean temperature (°C)", "Mean", "[0, +7)",
+  "daily_mean_temp_mean_window_m03_p04", "Daily mean temperature (°C)", "Mean", "[-3, +4)",
+  "daily_mean_rh_days_at_or_above_90_window_m06_m01", "Daily relative humidity (%)", "Days with RH ≥ 90%", "[-6, -1)",
+  "daily_mean_temp_days_below_22_window_m04_m01", "Daily mean temperature (°C)", "Days below 22 °C", "[-4, -1)",
+  "daily_rain_total_window_p01_p08", "Daily precipitation (mm)", "Total", "[+1, +8)",
+  "daily_rain_rainy_days_window_p01_p08", "Daily precipitation (mm)", "Days with precipitation > 0 mm", "[+1, +8)"
 )
-
-feature_example_table <- tibble::tibble(
-  `Feature name` = example_features,
-  Variable = c(
-    "Daily mean temperature",
-    "Daily mean relative humidity",
-    "Daily rainfall",
-    "Daily rainfall",
-    "Daily mean temperature and relative humidity"
-  ),
-  Summary = c(
-    "Mean",
-    "Days >= 90%",
-    "Sum",
-    "Days > 0",
-    "Temperature x humidity"
-  ),
-  Window = c("wb1, -7 to 0 days relative to heading", "wb1, -7 to 0 days relative to heading", "wa1, 1 to 7 days after heading", "wa1, 1 to 7 days after heading", "wb1, -7 to 0 days relative to heading"),
-  `Example value` = as.numeric(blast_features[1, example_features])
+example_case_id <- blast_assessments$case_id[[1]]
+example_outputs <- list(
+  blast_dense_features, blast_dense_features, blast_dense_features,
+  blast_variable_features, blast_variable_features,
+  blast_dense_features, blast_dense_features
 )
+feature_example_table$`Example value` <- vapply(seq_len(nrow(feature_example_table)), function(i) {
+  output <- example_outputs[[i]]
+  output[[feature_example_table$`Feature name`[[i]]]][match(example_case_id, output$case_id)]
+}, numeric(1))
 
+```
+
+```{r}
+#| echo: false
+knitr::kable(window_strategy_table)
+knitr::kable(feature_example_table, digits = 3, caption = "Example values for the first wheat blast case.")
+```
+
+## Optional response-linked ranking
+
+This block saves the eight highest-ranked features with a nonmissing association estimate for the published design. It is an exploratory comparison with the response; these rankings are not the redundancy screen shown in Figure 4.
+
+```{r}
 top_screened <- blast_screened_features |>
   filter(!is.na(estimate)) |>
   slice_head(n = 8) |>
@@ -1193,39 +1429,98 @@ top_screened <- blast_screened_features |>
     `Adjusted p` = p_adjusted
   )
 
-fda_interval_table <- blast_fda_analysis$interval_summary |>
-  filter(!is.na(start), alpha == 0.05) |>
-  mutate(
-    variable_label = gsub("deg C", "°C", variable_label, fixed = TRUE),
-    `Statistic used` = "Mean",
-    `Extracted feature name` = paste0("fda_", variable, "_mean_", start, "_", end),
-    Interpretation = paste0(
-      "Mean ", variable_label,
-      " over the variable-wise interval from day ", start, " to day ", end, "."
-    )
-  ) |>
-  transmute(
-    Variable = variable_label,
-    Start = start,
-    End = end,
-    Statistic = `Statistic used`,
-    Feature = `Extracted feature name`
-  )
-
-if (nrow(fda_interval_table) == 0) {
-  fda_interval_table <- tibble::tibble(
-    Variable = "No interval detected",
-    Start = NA_real_,
-    End = NA_real_,
-    Statistic = "Mean",
-    Feature = "Not generated"
-  )
-}
 ```
 
-# Cache manuscript objects
+## FDA intervals and extracted columns
 
-The manuscript cache stores every object used for inline values, table display, figure inclusion, and verification checks in `index.qmd`. Re-render this notebook whenever package code, cached data, or result-generation code changes.
+At alpha 0.05, match each retained interval and statistic to its output column. The final two columns give the mean of that extracted feature within each outcome group, not an individual case value and not a smoothed trajectory. The complete predictor tables at both cutoffs are saved in the cache.
+
+```{r}
+fda_statistic_labels <- c(
+  mean = "Mean", humid_days = "Days with RH ≥ 90%", total = "Total",
+  rainy_days = "Days with precipitation > 0 mm"
+)
+fda_interval_table <- blast_fda_analysis$interval_summary |>
+  filter(!is.na(start), alpha == 0.05) |>
+  rowwise() |>
+  mutate(statistic = list({
+    spec <- blast_fda_statistics[[variable]]
+    if (is.null(spec)) spec <- blast_fda_statistics$.default
+    if (is.list(spec)) names(spec) else spec
+  })) |>
+  ungroup() |>
+  unnest_longer(statistic) |>
+  transmute(
+    Variable = variable_label,
+    `Interval (days)` = paste0(start, " to ", end),
+    Summary = unname(fda_statistic_labels[statistic]),
+    Feature = paste0("fda_", variable, "_", statistic, "_", format_offset(start), "_", format_offset(end))
+  )
+stopifnot(
+  setequal(blast_fda_analysis$interval_summary$variable, blast_value_labels$variable),
+  setequal(fda_interval_table$Feature, grep("^fda_", names(blast_fda_features), value = TRUE)),
+  nrow(blast_fda_features) == nrow(blast_assessments),
+  !anyDuplicated(blast_fda_features$case_id)
+)
+fda_outbreak <- blast_assessments$outbreak[
+  match(blast_fda_features$case_id, blast_assessments$case_id)
+]
+stopifnot(!anyNA(fda_outbreak), sum(fda_outbreak == 1L) == 78L,
+          sum(fda_outbreak == 0L) == 65L)
+fda_interval_table$`Non-outbreak` <- colMeans(
+  blast_fda_features[fda_outbreak == 0L, fda_interval_table$Feature, drop = FALSE]
+)
+fda_interval_table$Outbreak <- colMeans(
+  blast_fda_features[fda_outbreak == 1L, fda_interval_table$Feature, drop = FALSE]
+)
+```
+
+```{r}
+#| echo: false
+knitr::kable(data.frame(
+  Cutoff = c(0.05, 0.01),
+  Predictors = c(sum(startsWith(names(blast_fda_features), "fda_")),
+                 sum(startsWith(names(blast_fda_features_alpha_001), "fda_")))
+), caption = "Predictor columns extracted at each FDA cutoff.")
+knitr::kable(fda_interval_table, digits = 3, caption = "Retained intervals and group means at alpha 0.05.")
+```
+
+# Saved outputs {#outputs}
+
+| File or folder | What to look for |
+|---|---|
+| `data/manuscript-results.rds` | Tables, manual checks, screening results, feature matrices, and figure paths. |
+| `data/blastwheat-fda-analysis.rds` | Primary FDA run, including corrected p-values and retained intervals at both cutoffs. |
+| `data/blastwheat-fda-seed2027.csv` | Intervals from the second seed, kept separate from the primary run. |
+| `figs/main/` | The four PNGs for Figures 2–5. |
+
+Read the main cache with `readRDS("data/manuscript-results.rds")`. For example, inspect `results$window_strategy_table` after assigning the cache to `results`. Use `results$blast_fda_features` and `results$blast_fda_features_alpha_001` for the 0.05 and 0.01 predictor tables, respectively.
+
+## Generate the workflow diagram separately
+
+Figures 2--5 come from the notebook. Figure 1 is a workflow diagram generated separately by [`figs/workflow/build_figure_1.py`](figs/workflow/build_figure_1.py). The notebook does not compile a LaTeX manuscript.
+
+### Python source for Figure 1
+
+The renderer reads the figure text from [`figure_1.json`](figs/workflow/figure_1.json) beside the script and writes the SVG, vector PDF, and 600-dpi PNG to that folder. The source below is displayed for inspection and is not run during the notebook render. To regenerate the diagram, install `pillow`, `reportlab`, and `pypdfium2` in Python, then run this command from the repository root:
+
+```sh
+python figs/workflow/build_figure_1.py
+```
+
+<details>
+<summary>Show Python source for Figure 1</summary>
+
+```{r}
+#| echo: false
+#| results: asis
+figure_1_source <- readLines("figs/workflow/build_figure_1.py", encoding = "UTF-8")
+cat(c("~~~~python", figure_1_source, "~~~~"), sep = "\n")
+```
+
+</details>
+
+## Write the main cache
 
 ```{r}
 dir.create("data", showWarnings = FALSE, recursive = TRUE)
@@ -1237,7 +1532,8 @@ manuscript_results <- list(
   verification_checks = verification_checks,
   top_screened = top_screened,
   fda_interval_table = fda_interval_table,
-  simulated_fda_consistency = simulated_fda_consistency,
+  blast_fda_features = blast_fda_features,
+  blast_fda_features_alpha_001 = blast_fda_features_alpha_001,
   fig_main_weather = fig_main_weather,
   fig_main_blast_windows = fig_main_blast_windows,
   fig_main_screening = fig_main_screening,
