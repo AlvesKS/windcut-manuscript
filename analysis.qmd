@@ -17,8 +17,8 @@ format:
     toc: true
     toc-depth: 2
     toc-title: "On this page"
-    code-fold: true
-    code-summary: "Show R code"
+    code-fold: false
+    code-copy: true
     embed-resources: true
 execute:
   echo: true
@@ -30,7 +30,7 @@ execute:
 
 This notebook shows how the wheat blast analyses turn daily weather measurements into predictors. In [window-pane analysis](#window-pane), the researcher specifies periods around wheat heading. In [functional data analysis (FDA)](#fda), differences between outbreak and nonoutbreak trajectories guide the choice of periods. In both cases, summarising the measurements within a period gives one predictor value per case.
 
-You can read the [figures](#figures) and [tables](#tables) directly in this HTML. To follow a calculation, expand **Show R code** beneath its explanation. The source files and inputs are in the [reproduction repository](https://github.com/AlvesKS/windcut-manuscript).
+The code is shown in full alongside the explanation and outputs for each step. The [figures](#figures) and [tables](#tables) can also be accessed directly from the contents. The source files and inputs are in the [reproduction repository](https://github.com/AlvesKS/windcut-manuscript).
 
 ## Reproduce the notebook from start to finish
 
@@ -340,7 +340,6 @@ verification_checks <- tibble::tibble(
 ```
 
 ```{r}
-#| echo: false
 knitr::kable(verification_checks, digits = 6, caption = "Manual checks for one wheat blast case.")
 ```
 
@@ -937,7 +936,6 @@ wheat_weather_plot <- ggplot(blast_plot_data, aes(relative_day, value, group = s
 ```
 
 ```{r}
-#| echo: false
 #| out-width: "100%"
 #| fig-alt: "Daily weather trajectories for the two simulated datasets and the wheat blast case study."
 knitr::include_graphics(fig_main_weather)
@@ -1020,7 +1018,6 @@ save_result_plot(blast_window_strategy_plot, fig_main_blast_windows, width = 4.7
 ```
 
 ```{r}
-#| echo: false
 #| out-width: "100%"
 #| fig-alt: "Heading-relative window designs for the wheat blast case study."
 knitr::include_graphics(fig_main_blast_windows)
@@ -1167,7 +1164,6 @@ save_result_plot(screening_overview_plot_reframed, fig_main_screening, width = 7
 ```
 
 ```{r}
-#| echo: false
 #| out-width: "100%"
 #| fig-alt: "Predictor counts and correlations among the retained wheat blast predictors."
 knitr::include_graphics(fig_main_screening)
@@ -1311,7 +1307,6 @@ save_result_plot(fda_combined_plot, fig_main_fda_combined, width = 8.2, height =
 ```
 
 ```{r}
-#| echo: false
 #| out-width: "100%"
 #| fig-alt: "Smoothed outbreak and nonoutbreak trajectories and retained intervals for both FDA cutoffs."
 knitr::include_graphics(fig_main_fda_combined)
@@ -1353,7 +1348,6 @@ dataset_table <- tibble::tibble(
 ```
 
 ```{r}
-#| echo: false
 knitr::kable(dataset_table)
 ```
 
@@ -1401,7 +1395,6 @@ feature_example_table$`Example value` <- vapply(seq_len(nrow(feature_example_tab
 ```
 
 ```{r}
-#| echo: false
 knitr::kable(window_strategy_table)
 knitr::kable(feature_example_table, digits = 3, caption = "Example values for the first wheat blast case.")
 ```
@@ -1481,7 +1474,6 @@ fda_interval_table$Outbreak <- colMeans(
 ```
 
 ```{r}
-#| echo: false
 knitr::kable(data.frame(
   Cutoff = c(0.05, 0.01),
   Predictors = c(sum(startsWith(names(blast_fda_features), "fda_")),
@@ -1520,17 +1512,13 @@ The [Python script](https://github.com/AlvesKS/windcut-manuscript/blob/main/figs
 python figs/workflow/build_figure_1.py
 ```
 
-<details>
-<summary>Show Python source for Figure 1</summary>
+### Python source for Figure 1
 
 ```{r}
-#| echo: false
 #| results: asis
 figure_1_source <- readLines("figs/workflow/build_figure_1.py", encoding = "UTF-8")
 cat(c("~~~~python", figure_1_source, "~~~~"), sep = "\n")
 ```
-
-</details>
 
 ## Write the main cache
 
