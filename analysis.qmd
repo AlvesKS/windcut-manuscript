@@ -1,5 +1,5 @@
 ---
-title: "windcut: Engineering predictors from environmental time series for inference and prediction in plant pathology"
+title: "windcut: Engineering environmental predictors for the study of plant disease epidemics"
 subtitle: "Reproducible analysis notebook"
 author:
   - name: Kaique S. Alves

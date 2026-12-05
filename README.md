@@ -1,6 +1,6 @@
 # windcut: manuscript analyses
 
-This repository reproduces the wheat blast case study in *windcut: Engineering predictors from environmental time series for inference and prediction in plant pathology*, by Kaique S. Alves and Emerson M. Del Ponte. The manuscript source, literature, and historical analyses are not part of this repository.
+This repository reproduces the wheat blast case study in *windcut: Engineering environmental predictors for the study of plant disease epidemics*, by Kaique S. Alves and Emerson M. Del Ponte. The manuscript source, literature, and historical analyses are not part of this repository.
 
 ## Reproduce the analysis
 
